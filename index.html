@@ -1,0 +1,463 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mi Game Boy NFC</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #202820;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: monospace;
+    padding: 12px 0;
+}
+
+.gameboy {
+    width: min(420px, 94vw);
+    background: #c9c8bc;
+    padding: 25px 22px;
+    border-radius: 30px 30px 60px 30px;
+    box-shadow: 0 20px 40px #0008;
+}
+
+.brand {
+    color: #424c58;
+    letter-spacing: 4px;
+    font-size: 14px;
+    margin-bottom: 15px;
+    text-align: center;
+}
+
+.bezel {
+    background: #515a54;
+    padding: 12px;
+    border-radius: 15px 15px 30px 15px;
+}
+
+.screen {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #111;
+    border: 5px solid #657d35;
+    overflow: hidden;
+}
+
+#game {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+#game canvas {
+    max-width: 100%;
+}
+
+.controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 25px 2px 15px;
+    gap: 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 42px);
+    grid-template-rows: repeat(3, 42px);
+    gap: 0;
+    flex-shrink: 0;
+}
+
+.pad {
+    border: 0;
+    background: #333;
+    color: #ddd;
+    font-size: 23px;
+    font-weight: bold;
+    touch-action: none;
+    user-select: none;
+    padding: 0;
+}
+
+.pad.up {
+    grid-column: 2;
+    grid-row: 1;
+    border-radius: 6px 6px 0 0;
+}
+
+.pad.left {
+    grid-column: 1;
+    grid-row: 2;
+    border-radius: 6px 0 0 6px;
+}
+
+.pad.right {
+    grid-column: 3;
+    grid-row: 2;
+    border-radius: 0 6px 6px 0;
+}
+
+.pad.down {
+    grid-column: 2;
+    grid-row: 3;
+    border-radius: 0 0 6px 6px;
+}
+
+.pad.center {
+    grid-column: 2;
+    grid-row: 2;
+    background: #333;
+}
+
+.action-buttons {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    transform: rotate(-20deg);
+}
+
+.action {
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 50%;
+    background: #92234d;
+    color: white;
+    font-size: 20px;
+    font-weight: bold;
+    box-shadow: 0 5px #651832;
+    touch-action: none;
+    user-select: none;
+}
+
+.action.pressed,
+.pad.pressed,
+.small-button.pressed {
+    transform: scale(.92);
+    filter: brightness(1.25);
+    box-shadow: 0 1px #651832;
+}
+
+.bottom-controls {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-top: 15px;
+}
+
+.small-button {
+    border: 0;
+    border-radius: 20px;
+    background: #77777b;
+    color: white;
+    padding: 9px 17px;
+    font-family: monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    touch-action: none;
+}
+
+.status {
+    text-align: center;
+    color: #515a54;
+    font-size: 10px;
+    margin-top: 15px;
+}
+
+@media (max-width: 380px) {
+    .gameboy {
+        padding: 18px 14px;
+    }
+
+    .dpad {
+        grid-template-columns: repeat(3, 36px);
+        grid-template-rows: repeat(3, 36px);
+    }
+
+    .action {
+        width: 44px;
+        height: 44px;
+    }
+
+    .action-buttons {
+        gap: 9px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="gameboy">
+
+    <div class="brand">NINTENDO GAME BOY</div>
+
+    <div class="bezel">
+        <div class="screen">
+            <div id="game" tabindex="0"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+
+        <div class="dpad">
+            <button class="pad up" data-input="4">▲</button>
+            <button class="pad left" data-input="6">◀</button>
+            <div class="pad center"></div>
+            <button class="pad right" data-input="7">▶</button>
+            <button class="pad down" data-input="5">▼</button>
+        </div>
+
+        <div class="action-buttons">
+            <button class="action" data-input="0">B</button>
+            <button class="action" data-input="8">A</button>
+        </div>
+
+    </div>
+
+    <div class="bottom-controls">
+        <button class="small-button" data-input="2">SELECT</button>
+        <button class="small-button" data-input="3">START</button>
+    </div>
+
+    <div class="status" id="status">
+        CARGANDO GAME BOY...
+    </div>
+
+</div>
+
+<script>
+// Catálogo de cartuchos. Por ahora solo está instalada la ROM amarilla.
+// Cuando añadamos más ROM, bastará con incorporarlas aquí y a /roms.
+const GAMES = {
+    yellow: {
+        id: 1,
+        core: "gb",
+        rom: "roms/PokemonAmarillo.gb",
+        name: "PokemonAmarillo",
+        saveKey: "pokemon-sram-PokemonAmarillo-v1",
+        savePath: "/data/saves/Gambatte/PokemonAmarillo.srm"
+    },
+    red: {
+        id: 2,
+        core: "gb",
+        rom: "roms/PokemonRojo.gb",
+        name: "PokemonRojo",
+        saveKey: "pokemon-sram-PokemonRojo-v1",
+        savePath: "/data/saves/Gambatte/PokemonRojo.srm"
+    },
+    blue: {
+        id: 3,
+        core: "gb",
+        rom: "roms/PokemonAzul.gb",
+        name: "PokemonAzul",
+        saveKey: "pokemon-sram-PokemonAzul-v1",
+        savePath: "/data/saves/Gambatte/PokemonAzul.srm"
+    },
+    donkeykong: {
+        id: 4,
+        core: "gb",
+        rom: "roms/DonkeyKong.gb",
+        name: "DonkeyKong",
+        saveKey: "pokemon-sram-DonkeyKong-v1",
+        savePath: "/data/saves/Gambatte/DonkeyKong.srm"
+    }
+};
+
+// Por defecto se abre Amarillo. Más adelante el NFC abrirá, por ejemplo,
+// esta misma web con ?game=red o ?game=donkeykong.
+const requestedGame = new URLSearchParams(window.location.search).get("game") || "yellow";
+const currentGame = GAMES[requestedGame] || GAMES.yellow;
+
+EJS_player = "#game";
+EJS_core = currentGame.core;
+EJS_gameUrl = currentGame.rom;
+EJS_gameName = currentGame.name;
+EJS_gameID = currentGame.id;
+EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+EJS_language = "es-ES";
+EJS_fixedSaveInterval = 7000;
+EJS_browserMode = "auto";
+
+// La configuración vacía no desactiva los controles
+// predeterminados de EmulatorJS.
+let emulatorReady = false;
+let saveDatabaseReady = false;
+const POKEMON_SAVE_KEY = currentGame.saveKey;
+const POKEMON_SAVE_PATH = currentGame.savePath;
+
+function getGameManager() {
+    try {
+        if (
+            typeof EJS_emulator !== "undefined" &&
+            EJS_emulator &&
+            EJS_emulator.gameManager &&
+            typeof EJS_emulator.gameManager.simulateInput === "function"
+        ) {
+            return EJS_emulator.gameManager;
+        }
+    } catch (error) {
+        // El emulador todavía puede estar iniciándose.
+    }
+    return null;
+}
+
+function bytesToBase64(bytes) {
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+}
+
+function base64ToBytes(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+// Copia de seguridad independiente del SRAM: se guarda cuando EmulatorJS
+// detecta cambios reales en el archivo de guardado.
+EJS_onSaveUpdate = function(event) {
+    try {
+        if (!event || !event.save || !event.save.length) return;
+        localStorage.setItem(POKEMON_SAVE_KEY, bytesToBase64(event.save));
+        console.log("Copia SRAM de Pokémon actualizada en el navegador.");
+    } catch (error) {
+        console.error("No se pudo crear la copia SRAM local:", error);
+    }
+};
+
+function restorePokemonSave(fs) {
+    try {
+        const backup = localStorage.getItem(POKEMON_SAVE_KEY);
+        if (!backup || !fs) return;
+
+        const bytes = base64ToBytes(backup);
+        const manager = getGameManager();
+        if (!manager) return;
+
+        try { fs.mkdir("/data"); } catch (error) {}
+        try { fs.mkdir("/data/saves"); } catch (error) {}
+        try { fs.mkdir("/data/saves/Gambatte"); } catch (error) {}
+
+        fs.writeFile(POKEMON_SAVE_PATH, bytes);
+        fs.syncfs(false, function(error) {
+            if (error) {
+                console.error("Error restaurando SRAM en IndexedDB:", error);
+                document.getElementById("status").textContent = "ERROR AL RESTAURAR PARTIDA";
+                return;
+            }
+            console.log("Copia SRAM restaurada en el almacenamiento de EmulatorJS.");
+        });
+    } catch (error) {
+        console.error("No se pudo restaurar la copia SRAM:", error);
+    }
+}
+
+function updateEmulatorStatus() {
+    const manager = getGameManager();
+    if (manager) {
+        emulatorReady = true;
+        document.getElementById("status").textContent = saveDatabaseReady
+            ? "GAME BOY LISTA · GUARDADO PREPARADO"
+            : "GAME BOY LISTA · CARGANDO GUARDADOS";
+    }
+}
+
+EJS_ready = function() {
+    updateEmulatorStatus();
+    // EmulatorJS dispara este evento después de montar /data/saves
+    // y terminar de leer su base de datos IndexedDB.
+    if (typeof EJS_emulator !== "undefined" && EJS_emulator && typeof EJS_emulator.on === "function") {
+        EJS_emulator.on("saveDatabaseLoaded", function(fs) {
+            saveDatabaseReady = true;
+            restorePokemonSave(fs);
+            updateEmulatorStatus();
+            console.log("Base de datos de guardados de EmulatorJS lista.");
+        });
+    }
+};
+
+</script>
+
+<script src="https://cdn.emulatorjs.org/stable/data/loader.js"></script>
+
+<script>
+const controls = document.querySelectorAll("[data-input]");
+
+function sendInput(index, value) {
+    const manager = getGameManager();
+
+    if (!manager) {
+        document.getElementById("status").textContent =
+            "ESPERANDO AL EMULADOR...";
+        return;
+    }
+
+    try {
+        manager.simulateInput(0, Number(index), value);
+    } catch (error) {
+        console.error("Error al enviar control:", error);
+    }
+}
+
+controls.forEach(button => {
+    let activePointer = null;
+
+    function press(event) {
+        event.preventDefault();
+
+        if (activePointer !== null) return;
+
+        activePointer = event.pointerId;
+        button.classList.add("pressed");
+
+        sendInput(button.dataset.input, 1);
+
+        try {
+            button.setPointerCapture(event.pointerId);
+        } catch (error) {}
+    }
+
+    function release(event) {
+        if (activePointer === null) return;
+        if (event.pointerId !== activePointer) return;
+
+        sendInput(button.dataset.input, 0);
+
+        button.classList.remove("pressed");
+        activePointer = null;
+    }
+
+    button.addEventListener("pointerdown", press);
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", release);
+});
+
+// Comprueba periódicamente cuándo está listo el emulador.
+updateEmulatorStatus();
+setInterval(updateEmulatorStatus, 500);
+</script>
+
+</body>
+</html>
