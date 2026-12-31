@@ -299,6 +299,7 @@ EJS_browserMode = "auto";
 // predeterminados de EmulatorJS.
 let emulatorReady = false;
 let saveDatabaseReady = false;
+let saveUpdateEnabled = false;
 const POKEMON_SAVE_KEY = currentGame.saveKey;
 const POKEMON_SAVE_PATH = currentGame.savePath;
 
@@ -377,6 +378,20 @@ function updateEmulatorStatus() {
     const manager = getGameManager();
     if (manager) {
         emulatorReady = true;
+
+        // EmulatorJS no emite saveUpdate hasta que se activa expresamente.
+        // Lo activamos una sola vez cuando la instancia ya está disponible.
+        if (
+            !saveUpdateEnabled &&
+            typeof EJS_emulator !== "undefined" &&
+            EJS_emulator &&
+            typeof EJS_emulator.enableSaveUpdateEvent === "function"
+        ) {
+            EJS_emulator.enableSaveUpdateEvent();
+            saveUpdateEnabled = true;
+            console.log("Seguimiento automático de guardados activado.");
+        }
+
         document.getElementById("status").textContent = saveDatabaseReady
             ? "GAME BOY LISTA · GUARDADO PREPARADO"
             : "GAME BOY LISTA · CARGANDO GUARDADOS";
