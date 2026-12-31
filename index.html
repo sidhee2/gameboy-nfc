@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
 <title>Mi Game Boy NFC</title>
 
 <style>
@@ -243,175 +244,53 @@ body {
 </div>
 
 <script>
-// Catálogo de cartuchos. Por ahora solo está instalada la ROM amarilla.
-// Cuando añadamos más ROM, bastará con incorporarlas aquí y a /roms.
+// Configuración inicial: Pokémon Amarillo.
+// Para añadir otros cartuchos en el futuro se añadirán aquí sus ROM e IDs.
 const GAMES = {
     yellow: {
         id: 1,
         core: "gb",
         rom: "roms/PokemonAmarillo.gb",
-        name: "PokemonAmarillo",
-        saveKey: "pokemon-sram-PokemonAmarillo-v1",
-        savePath: "/data/saves/Gambatte/PokemonAmarillo.srm"
-    },
-    red: {
-        id: 2,
-        core: "gb",
-        rom: "roms/PokemonRojo.gb",
-        name: "PokemonRojo",
-        saveKey: "pokemon-sram-PokemonRojo-v1",
-        savePath: "/data/saves/Gambatte/PokemonRojo.srm"
-    },
-    blue: {
-        id: 3,
-        core: "gb",
-        rom: "roms/PokemonAzul.gb",
-        name: "PokemonAzul",
-        saveKey: "pokemon-sram-PokemonAzul-v1",
-        savePath: "/data/saves/Gambatte/PokemonAzul.srm"
-    },
-    donkeykong: {
-        id: 4,
-        core: "gb",
-        rom: "roms/DonkeyKong.gb",
-        name: "DonkeyKong",
-        saveKey: "pokemon-sram-DonkeyKong-v1",
-        savePath: "/data/saves/Gambatte/DonkeyKong.srm"
+        name: "PokemonAmarillo"
     }
 };
 
-// Por defecto se abre Amarillo. Más adelante el NFC abrirá, por ejemplo,
-// esta misma web con ?game=red o ?game=donkeykong.
 const requestedGame = new URLSearchParams(window.location.search).get("game") || "yellow";
 const currentGame = GAMES[requestedGame] || GAMES.yellow;
 
-EJS_player = "#game";
-EJS_core = currentGame.core;
-EJS_gameUrl = currentGame.rom;
-EJS_gameName = currentGame.name;
-EJS_gameID = currentGame.id;
-EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
-EJS_language = "es-ES";
-EJS_fixedSaveInterval = 7000;
-EJS_browserMode = "auto";
+window.EJS_player = "#game";
+window.EJS_core = currentGame.core;
+window.EJS_gameUrl = currentGame.rom;
+window.EJS_gameName = currentGame.name;
+window.EJS_gameID = currentGame.id;
+window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+window.EJS_language = "es-ES";
 
-// La configuración vacía no desactiva los controles
-// predeterminados de EmulatorJS.
-let emulatorReady = false;
-let saveDatabaseReady = false;
-let saveUpdateEnabled = false;
-const POKEMON_SAVE_KEY = currentGame.saveKey;
-const POKEMON_SAVE_PATH = currentGame.savePath;
+// Deja que EmulatorJS gestione sus guardados normales en el almacenamiento
+// persistente del navegador. No se sobrescriben SRAM ni se usa una copia paralela.
+window.EJS_startOnLoaded = true;
+window.EJS_volume = 0.5;
+window.EJS_browserMode = "auto";
 
 function getGameManager() {
     try {
-        if (
-            typeof EJS_emulator !== "undefined" &&
-            EJS_emulator &&
-            EJS_emulator.gameManager &&
-            typeof EJS_emulator.gameManager.simulateInput === "function"
-        ) {
-            return EJS_emulator.gameManager;
+        if (window.EJS_emulator && window.EJS_emulator.gameManager &&
+            typeof window.EJS_emulator.gameManager.simulateInput === "function") {
+            return window.EJS_emulator.gameManager;
         }
-    } catch (error) {
-        // El emulador todavía puede estar iniciándose.
-    }
+    } catch (error) {}
     return null;
 }
 
-function bytesToBase64(bytes) {
-    let binary = "";
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-    }
-    return btoa(binary);
-}
-
-function base64ToBytes(base64) {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-}
-
-// Copia de seguridad independiente del SRAM: se guarda cuando EmulatorJS
-// detecta cambios reales en el archivo de guardado.
-EJS_onSaveUpdate = function(event) {
-    try {
-        if (!event || !event.save || !event.save.length) return;
-        localStorage.setItem(POKEMON_SAVE_KEY, bytesToBase64(event.save));
-        console.log("Copia SRAM de Pokémon actualizada en el navegador.");
-    } catch (error) {
-        console.error("No se pudo crear la copia SRAM local:", error);
-    }
+window.EJS_ready = function() {
+    const status = document.getElementById("status");
+    if (status) status.textContent = "GAME BOY LISTA · GUARDADO AUTOMÁTICO DEL NAVEGADOR";
 };
 
-function restorePokemonSave(fs) {
-    try {
-        const backup = localStorage.getItem(POKEMON_SAVE_KEY);
-        if (!backup || !fs) return;
-
-        const bytes = base64ToBytes(backup);
-        const manager = getGameManager();
-        if (!manager) return;
-
-        try { fs.mkdir("/data"); } catch (error) {}
-        try { fs.mkdir("/data/saves"); } catch (error) {}
-        try { fs.mkdir("/data/saves/Gambatte"); } catch (error) {}
-
-        fs.writeFile(POKEMON_SAVE_PATH, bytes);
-        fs.syncfs(false, function(error) {
-            if (error) {
-                console.error("Error restaurando SRAM en IndexedDB:", error);
-                document.getElementById("status").textContent = "ERROR AL RESTAURAR PARTIDA";
-                return;
-            }
-            console.log("Copia SRAM restaurada en el almacenamiento de EmulatorJS.");
-        });
-    } catch (error) {
-        console.error("No se pudo restaurar la copia SRAM:", error);
-    }
-}
-
-function updateEmulatorStatus() {
-    const manager = getGameManager();
-    if (manager) {
-        emulatorReady = true;
-
-        // EmulatorJS no emite saveUpdate hasta que se activa expresamente.
-        // Lo activamos una sola vez cuando la instancia ya está disponible.
-        if (
-            !saveUpdateEnabled &&
-            typeof EJS_emulator !== "undefined" &&
-            EJS_emulator &&
-            typeof EJS_emulator.enableSaveUpdateEvent === "function"
-        ) {
-            EJS_emulator.enableSaveUpdateEvent();
-            saveUpdateEnabled = true;
-            console.log("Seguimiento automático de guardados activado.");
-        }
-
-        document.getElementById("status").textContent = saveDatabaseReady
-            ? "GAME BOY LISTA · GUARDADO PREPARADO"
-            : "GAME BOY LISTA · CARGANDO GUARDADOS";
-    }
-}
-
-EJS_ready = function() {
-    updateEmulatorStatus();
-    // EmulatorJS dispara este evento después de montar /data/saves
-    // y terminar de leer su base de datos IndexedDB.
-    if (typeof EJS_emulator !== "undefined" && EJS_emulator && typeof EJS_emulator.on === "function") {
-        EJS_emulator.on("saveDatabaseLoaded", function(fs) {
-            saveDatabaseReady = true;
-            restorePokemonSave(fs);
-            updateEmulatorStatus();
-            console.log("Base de datos de guardados de EmulatorJS lista.");
-        });
-    }
-};
-
+window.addEventListener("error", function(event) {
+    const status = document.getElementById("status");
+    if (status && event.message) status.textContent = "ERROR: " + event.message;
+});
 </script>
 
 <script src="https://cdn.emulatorjs.org/stable/data/loader.js"></script>
@@ -469,9 +348,6 @@ controls.forEach(button => {
     button.addEventListener("lostpointercapture", release);
 });
 
-// Comprueba periódicamente cuándo está listo el emulador.
-updateEmulatorStatus();
-setInterval(updateEmulatorStatus, 500);
 </script>
 
 </body>
